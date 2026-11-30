@@ -14,6 +14,7 @@ type Overview = {
 type Detail = {
   student: { id: string; name: string; email: string };
   dashboard: DashboardStats;
+  tutor?: { id: string; role: string; content: string; topic: string | null; createdAt: string }[];
   recent: { id: string; userAnswer: string; isCorrect: boolean; pointsAwarded: number; timeTakenSeconds: number; mode: string; createdAt: string; lateSubmission: boolean; question: { subject: string; roundType: string; questionText: string; answer: string } }[];
 };
 
@@ -60,6 +61,20 @@ export function StudentProgress() {
             </tbody>
           </table>
         </section>
+        {detail.tutor && detail.tutor.length > 0 && (
+          <section className="panel mt-8 p-5">
+            <h3 className="font-display text-2xl font-semibold">Questions they asked the AI tutor</h3>
+            <p className="mt-1 text-sm text-ink/55">The latest 30 messages. Useful for spotting what confuses them.</p>
+            <ul className="mt-4 grid gap-2 text-sm">
+              {detail.tutor.map((message) => (
+                <li key={message.id} className={`rounded-xl px-3 py-2 ${message.role === "user" ? "bg-ink text-white" : "bg-ink/[0.04]"}`}>
+                  <span className="mr-2 text-xs opacity-60">{message.role === "user" ? detail.student.name : "Tutor"} · {new Date(message.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
+                  <span className="whitespace-pre-line">{message.content.slice(0, 1200)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </section>
     );
   }

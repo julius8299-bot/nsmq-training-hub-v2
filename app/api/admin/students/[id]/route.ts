@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const { id } = await context.params;
     const student = await prisma.user.findFirst({ where: { id, roleId: "STUDENT" }, select: { id: true, name: true, email: true, status: true, lastLoginAt: true } });
     if (!student) throw new AccessError(404, "Student not found.");
-    const [dashboard, recent] = await Promise.all([
+    const [dashboard, recent, tutor] = await Promise.all([
       buildDashboard(prisma, id),
       prisma.attempt.findMany({
         where: { userId: id }, orderBy: { createdAt: "desc" }, take: 40,
@@ -20,7 +20,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
           question: { select: { subject: true, topic: true, roundType: true, questionText: true, answer: true } },
         },
       }),
+      prisma.tutorMessage.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30, select: { id: true, role: true, content: true, topic: true, questionId: true, createdAt: true } }),
     ]);
-    return NextResponse.json({ student, dashboard, recent }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ student, dashboard, recent, tutor: tutor.reverse() }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return errorResponse(error); }
 }
