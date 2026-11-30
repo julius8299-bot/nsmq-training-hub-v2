@@ -439,6 +439,20 @@ async function main() {
     const studentRow = await db.user.findUniqueOrThrow({ where: { email: "akua@example.test" } });
     await assert.rejects(() => createJoinCode(db, studentRow.id, { label: "x", maxUses: 1, days: 1 }), /cannot create/);
   });
+  await test("legacy shortcut upgrade: teaching fields only, every untouched copy, never coach-changed ones", async () => {
+    const { syncBank } = await import("../lib/questions/bank-sync");
+    const { prepareQuestion } = await import("../lib/questions/editing");
+    const { fields } = prepareQuestion({ ...input, roundType: "SPEED_RACE", questionText: "Legacy copy: 2+2?", answer: "4", riddleClues: [] });
+    for (const [n, status] of [[1, "LEGACY_UNREVIEWED"], [2, "LEGACY_UNREVIEWED"], [3, "APPROVED"]] as const) {
+      await db.question.create({ data: { ...fields, seedKey: "fpLegacyTest#" + n, reviewStatus: status, isPrivateOnly: false } });
+    }
+    const tally = await syncBank(db, [{ importKey: "legacy/fpLegacyTest", visibility: "LEGACY_SHORTCUT", shortcutSolution: "Recognise: sum\nFast route: 2+2=4", fullSolution: "2+2=4.", commonTrap: "Writing 22.", reviewerNote: "" }], () => undefined);
+    assert.equal(tally.legacyCopiesImproved, 2);
+    const copies = await db.question.findMany({ where: { seedKey: { startsWith: "fpLegacyTest#" } }, orderBy: { seedKey: "asc" } });
+    assert.ok(copies[0].shortcutSolution.startsWith("Recognise") && copies[1].commonTrap === "Writing 22.");
+    assert.equal(copies[0].answer, "4"); assert.equal(copies[0].reviewStatus, "LEGACY_UNREVIEWED");
+    assert.ok(!copies[2].shortcutSolution.startsWith("Recognise"), "coach-approved copy untouched");
+  });
   console.log(passed + " foundation scenarios passed against a disposable database.");
   const { prisma } = await import("../lib/prisma");
   await prisma.$disconnect();

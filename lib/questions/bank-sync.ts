@@ -3,7 +3,23 @@ import type { PrismaClient } from "@prisma/client";
 import { prepareQuestion } from "./editing";
 
 const RIDDLE_POINTS = [5, 4, 3, 3, 3];
-export type BankRow = Record<string, unknown> & { importKey: string; visibility: "AI_CHECKED" | "PENDING_REVIEW" };
+export type BankRow = Record<string, unknown> & { importKey: string; visibility: "AI_CHECKED" | "PENDING_REVIEW" | "LEGACY_SHORTCUT" };
+
+/**
+ * Better shortcuts for the original site questions (importKey "legacy/<fingerprint>"). Only the teaching fields
+ * change: question, answer and status stay exactly as they are, on every identical copy that no coach has touched.
+ */
+async function upgradeLegacy(db: PrismaClient, row: BankRow) {
+  const fingerprint = row.importKey.slice("legacy/".length);
+  const text = (key: string) => typeof row[key] === "string" && (row[key] as string).trim() ? (row[key] as string).trim() : undefined;
+  const data = { shortcutSolution: text("shortcutSolution"), fullSolution: text("fullSolution"), commonTrap: text("commonTrap"), reviewerNote: text("reviewerNote") ?? null };
+  if (!data.shortcutSolution) return 0;
+  const result = await db.question.updateMany({
+    where: { seedKey: { startsWith: fingerprint + "#" }, reviewStatus: "LEGACY_UNREVIEWED", pendingEditJson: null, archivedAt: null, NOT: { shortcutSolution: data.shortcutSolution } },
+    data,
+  });
+  return result.count;
+}
 
 /**
  * Loads the question bank at deploy time. Rows are matched by importKey (the same key Coach Tools uploads use),
@@ -11,7 +27,9 @@ export type BankRow = Record<string, unknown> & { importKey: string; visibility:
  * approved, rejected, edited or archived are never overwritten. Only adds or updates; never deletes.
  */
 export async function syncBank(db: PrismaClient, rows: BankRow[], log: (message: string) => void = console.log) {
-  const tally = { created: 0, updated: 0, unchanged: 0, keptCoachVersion: 0, invalid: 0 };
+  const tally = { created: 0, updated: 0, unchanged: 0, keptCoachVersion: 0, invalid: 0, legacyCopiesImproved: 0 };
+  for (const row of rows.filter((item) => item.visibility === "LEGACY_SHORTCUT")) tally.legacyCopiesImproved += await upgradeLegacy(db, row);
+  rows = rows.filter((item) => item.visibility !== "LEGACY_SHORTCUT");
   for (let start = 0; start < rows.length; start += 400) {
     const chunk = rows.slice(start, start + 400);
     const keys = chunk.map((row) => "import:" + row.importKey);
