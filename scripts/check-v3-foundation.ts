@@ -424,6 +424,21 @@ async function main() {
     await assert.rejects(() => askTutor(db, learner.id, ask, fake), /today's 2 tutor messages/);
     delete process.env.ANTHROPIC_API_KEY; delete process.env.TUTOR_DAILY_LIMIT;
   });
+  await test("join codes: coach creates, students sign up as STUDENT, limits and cancellation enforced", async () => {
+    const { createJoinCode, joinWithCode } = await import("../lib/auth/join-codes");
+    const coachUser = await db.user.create({ data: { name: "Code Coach", email: "codecoach@example.test", role: "COACH", roleId: "COACH", status: "ACTIVE" } });
+    const code = await createJoinCode(db, coachUser.id, { label: "Pilot", maxUses: 1, days: 7 });
+    assert.match(code.code, /^NSMQ-[A-Z2-9]{6}$/);
+    const student = await joinWithCode(db, { code: code.code.toLowerCase().replace("-", ""), name: "Akua", email: "akua@example.test", password: "kente blue 2026" });
+    assert.equal(student.roleId, "STUDENT");
+    await assert.rejects(() => joinWithCode(db, { code: code.code, name: "Yaw", email: "yaw@example.test", password: "kente blue 2026" }), /isn't valid/);
+    const second = await createJoinCode(db, coachUser.id, { label: "Pilot 2", maxUses: 5, days: 7 });
+    await assert.rejects(() => joinWithCode(db, { code: second.code, name: "Akua", email: "akua@example.test", password: "kente blue 2026" }), /already exists/);
+    await db.joinCode.update({ where: { id: second.id }, data: { revokedAt: new Date() } });
+    await assert.rejects(() => joinWithCode(db, { code: second.code, name: "Esi", email: "esi@example.test", password: "kente blue 2026" }), /isn't valid/);
+    const studentRow = await db.user.findUniqueOrThrow({ where: { email: "akua@example.test" } });
+    await assert.rejects(() => createJoinCode(db, studentRow.id, { label: "x", maxUses: 1, days: 1 }), /cannot create/);
+  });
   console.log(passed + " foundation scenarios passed against a disposable database.");
   const { prisma } = await import("../lib/prisma");
   await prisma.$disconnect();

@@ -76,7 +76,7 @@ async function recordFailure(db: PrismaClient, keys: { key: string }[]) {
 }
 
 /** Single-use counter for invitation/reset tokens (not tied to passwords). */
-async function countUse(db: PrismaClient, scope: string, limit: number) {
+export async function countUse(db: PrismaClient, scope: string, limit: number) {
   const key = hashToken(scope);
   await assertNotThrottled(db, [{ key, limit }]);
   await recordFailure(db, [{ key }]);
@@ -199,12 +199,17 @@ export async function login(db: PrismaClient, emailInput: string, password: stri
     await recordFailure(db, keys);
     throw new AccessError(401, "Email or password is incorrect.");
   }
+  return startSession(db, user.id);
+}
+
+/** Opens a signed-in session (after a password check or a fresh sign-up). */
+export async function startSession(db: PrismaClient, userId: string) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
   await db.$transaction([
-    db.authSession.create({ data: { tokenHash: hashToken(token), userId: user.id, expiresAt } }),
-    db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
-    db.auditEvent.create({ data: { actorId: user.id, action: "LOGIN", entityType: "User", entityId: user.id } }),
+    db.authSession.create({ data: { tokenHash: hashToken(token), userId, expiresAt } }),
+    db.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } }),
+    db.auditEvent.create({ data: { actorId: userId, action: "LOGIN", entityType: "User", entityId: userId } }),
   ]);
   return { token, expiresAt };
 }

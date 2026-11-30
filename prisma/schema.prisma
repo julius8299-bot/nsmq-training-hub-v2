@@ -35,6 +35,7 @@ model User {
   draws               QuestionDraw[]
   authoredQuestions   Question[]            @relation("QuestionAuthor")
   tutorMessages     TutorMessage[]
+  joinCodes         JoinCode[]   @relation("JoinCodeCreator")
 }
 
 model Question {
@@ -204,6 +205,20 @@ model AuthSession {
   createdAt DateTime  @default(now())
 
   @@index([userId, expiresAt])
+}
+
+/// A shared code a coach gives a group so students can create their own accounts (always as STUDENT).
+model JoinCode {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  label       String
+  createdById String
+  createdBy   User      @relation("JoinCodeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  maxUses     Int
+  uses        Int       @default(0)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model Invitation {

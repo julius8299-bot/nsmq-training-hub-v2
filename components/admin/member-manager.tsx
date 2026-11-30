@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, UserPlus } from "lucide-react";
 import { api, ApiError } from "@/lib/client/api";
 import type { StaffUser } from "@/components/admin-dashboard";
+import { JoinCodesAndBulkInvites } from "@/components/admin/join-codes";
 
 type Member = { id: string; name: string; email: string; role: string; status: string; lastLoginAt: string | null; hasPassword: boolean };
 type Invitation = { id: string; email: string; roleCode: string; purpose: string; expiresAt: string; createdBy: { name: string } | null };
@@ -78,6 +79,8 @@ export function MemberManager({ user }: { user: StaffUser }) {
         {link && <LinkBox url={link.url} label={link.label} />}
         {message && <p role="alert" className="mt-3 text-sm font-bold text-red-700">{message}</p>}
       </div>
+
+      <JoinCodesAndBulkInvites />
 
       {invitations.length > 0 && (
         <div className="panel p-5">

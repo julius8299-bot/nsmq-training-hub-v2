@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/gallery", "/login", "/accept-invite", "/setup", "/icon"];
+const PUBLIC_PATHS = ["/", "/gallery", "/login", "/join", "/accept-invite", "/setup", "/icon"];
 
 function securityHeaders(response: NextResponse) {
   const development = process.env.NODE_ENV !== "production";

@@ -63,6 +63,7 @@ export function AuthForm({ invitation = false }: { invitation?: boolean }) {
           <button className="button-primary" disabled={pending || (invitation && !token)}>{pending ? "Please wait..." : invitation ? (reset ? "Save new password" : "Activate account") : "Sign in"}</button>
         </form>
         {invitation && <Link href="/login" className="mt-5 inline-block text-sm font-bold text-chemistry">Already have a password? Sign in</Link>}
+        {!invitation && <p className="mt-5 text-sm text-ink/60">New here? <Link href="/join" className="font-bold text-chemistry">Create an account with your coach&apos;s join code</Link></p>}
       </div>
     </section>
   );
