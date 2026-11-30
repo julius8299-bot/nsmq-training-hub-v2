@@ -3,11 +3,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type SessionUser = { name: string; role: string; permissions: string[] };
 
-const nav: { label: string; href: string; staff?: boolean }[] = [
+const nav: { label: string; href: string; staff?: boolean; host?: boolean }[] = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "Practice", href: "/practice" },
   { label: "Review", href: "/review" },
@@ -20,19 +21,24 @@ const nav: { label: string; href: string; staff?: boolean }[] = [
   { label: "Riddles", href: "/riddles" },
   { label: "Question Bank", href: "/question-bank" },
   { label: "Gallery", href: "/gallery" },
+  { label: "Quizmaster", href: "/quizmaster", host: true },
   { label: "Coach Tools", href: "/admin", staff: true },
 ];
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const pathname = usePathname();
   useEffect(() => {
     fetch("/api/auth/session", { cache: "no-store" })
       .then(async (response) => { if (response.ok) setUser((await response.json()).user); })
       .catch(() => {});
   }, []);
   const staff = Boolean(user?.permissions.some((permission) => ["questions:write", "members:manage", "students:view"].includes(permission)));
-  const items = nav.filter((item) => !item.staff || staff);
+  const host = Boolean(user?.permissions.includes("contest:host"));
+  const items = nav.filter((item) => (!item.staff || staff) && (!item.host || host));
+  // The projector window is full-screen: no site header.
+  if (pathname?.startsWith("/quizmaster/display")) return null;
   return (
     <header className="sticky top-0 z-50 border-b border-ink/10 bg-cream/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">

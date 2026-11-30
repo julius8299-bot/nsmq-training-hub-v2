@@ -127,6 +127,7 @@ export default function ContestPage() {
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button type="button" className="button-secondary" onClick={() => { if (window.confirm("Reset all three scores to zero?")) setBoard((current) => ({ ...current, scores: [0, 0, 0] })); }}><RotateCcw size={16} /> Reset scores</button>
                 {canHost && <button type="button" className="button-primary" onClick={() => void saveResult()}><Save size={16} /> Save result</button>}
+                {canHost && <a className="button-secondary" href="/quizmaster">Run it as quizmaster (projector)</a>}
                 {saveMessage && <p className="text-sm font-bold text-chemistry">{saveMessage}</p>}
               </div>
             </>
