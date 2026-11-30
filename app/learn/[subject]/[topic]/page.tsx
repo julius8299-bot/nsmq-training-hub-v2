@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Lightbulb, Target } from "lucide-react";
 import { MathText } from "@/components/math-text";
 import { ShortcutLibrary } from "@/components/shortcut-library";
+import { TutorChat } from "@/components/tutor-chat";
 import { findTopic, notesFor, subjectBySlug, topicSlug } from "@/lib/learn/notes";
 
 type Params = { params: Promise<{ subject: string; topic: string }> };
@@ -30,6 +31,8 @@ export default async function TopicPage({ params }: Params) {
         <Link className="button-primary" href={`/practice?subject=${subject.subject}&topic=${encodeURIComponent(notes.topic)}`}><Target size={16} />Practise this topic</Link>
         <Link className="button-secondary" href={`/learn/${slug}/formulas`}>Whole formula sheet</Link>
       </div>
+
+      <div className="mt-6"><TutorChat subject={subject.subject} topic={notes.topic} title={`Ask the tutor about ${notes.topic}`} /></div>
 
       <section className="panel mt-8 p-6">
         <h2 className="font-display text-2xl font-semibold">Key ideas</h2>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, Calculator } from "lucide-react";
 import { PageHeading } from "@/components/page-heading";
+import { TutorChat } from "@/components/tutor-chat";
 import { byStrand, LEARN_SUBJECTS, topicSlug } from "@/lib/learn/notes";
 
 export const metadata = { title: "Learn" };
@@ -10,6 +11,7 @@ export default function LearnPage() {
     <div className="page-shell">
       <PageHeading eyebrow="Teaching" title="Learn the topics"
         description="Every topic in the Ghana SHS syllabus, chapter by chapter, plus the first- and second-year university topics NSMQ finals reach. Each one has key ideas, a formula sheet, speed shortcuts with worked examples, and the traps examiners set. Read first, then drill." />
+      <div className="mb-6"><TutorChat title="Ask the tutor anything" /></div>
       <div className="grid gap-6 lg:grid-cols-2">
         {LEARN_SUBJECTS.map(({ slug, name }) => {
           const strands = byStrand(slug);

@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Clock3, Eye, Lightbulb, Sparkles } from "l
 import type { AttemptResult } from "@/lib/types";
 import { MathText, ShortcutView } from "@/components/math-text";
 import { ReportQuestion } from "@/components/report-question";
+import { TutorChat } from "@/components/tutor-chat";
 import { parseShortcut } from "@/lib/text/shortcut";
 
 function SolutionBox({
@@ -62,6 +63,22 @@ export function FeedbackPanel({ result, questionId }: { result: AttemptResult; q
           {feedback.acceptedAnswers.length > 0 && <p className="mt-1 text-xs opacity-70">Also accepted: {feedback.acceptedAnswers.join(" · ")}</p>}
         </div>
       </div>
+      {result.diagnosis && result.diagnosis.hints.length > 0 && (
+        <SolutionBox title="Why your answer is wrong" tone="warning">
+          <p className="mb-1 text-xs">You answered: <strong>{result.userAnswer}</strong></p>
+          <ul className="grid list-disc gap-1 pl-5">{result.diagnosis.hints.map((hint) => <li key={hint}><MathText>{hint}</MathText></li>)}</ul>
+          {result.diagnosis.keywords && (
+            <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+              {result.diagnosis.keywords.found.map((word) => <span key={word} className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-900">✓ {word}</span>)}
+              {result.diagnosis.keywords.missing.map((word) => <span key={word} className="rounded-full bg-white px-2 py-0.5 font-bold text-amber-900 ring-1 ring-amber-300">missing: {word}</span>)}
+            </div>
+          )}
+        </SolutionBox>
+      )}
+      {questionId && (
+        <TutorChat questionId={questionId}
+          starter={!result.isCorrect && result.userAnswer ? `I answered "${result.userAnswer}" but the answer is ${feedback.answer}. Why was my reasoning wrong, and how should I have done it?` : undefined} />
+      )}
       <ShortcutSolutionBox>
         {parseShortcut(feedback.shortcutSolution)
           ? <ShortcutView text={feedback.shortcutSolution} />

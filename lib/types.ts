@@ -89,4 +89,6 @@ export type AttemptResult = {
   timeTakenSeconds: number;
   cluesUsed: number;
   feedback: QuestionFeedback;
+  diagnosis?: { hints: string[]; keywords?: { found: string[]; missing: string[] } } | null;
+  userAnswer?: string;
 };

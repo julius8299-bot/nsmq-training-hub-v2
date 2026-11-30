@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { checkAnswer } from "@/lib/answer-checker";
+import { diagnose } from "./diagnose";
 import { AccessError } from "@/lib/auth/service";
 import { MODE_POINTS } from "@/lib/constants";
 import { isStudentVisible } from "@/lib/questions/visibility";
@@ -117,5 +118,8 @@ export async function submitAttempt(db: PrismaClient, userId: string, input: z.i
     timeTakenSeconds: Math.round(elapsed * 10) / 10,
     cluesUsed: clues.length ? Math.max(draw.cluesRevealed, 1) : 0,
     feedback: questionFeedback(question),
+    // Only for a real wrong answer (not a reveal, a timeout or a blank).
+    diagnosis: !isCorrect && answer && !revealOnly ? diagnose(answer, question) : null,
+    userAnswer: revealOnly ? "" : answer,
   };
 }

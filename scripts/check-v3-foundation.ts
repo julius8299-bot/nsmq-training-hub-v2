@@ -399,6 +399,31 @@ async function main() {
     assert.equal((await syncBank(db, [{ ...row, answer: "eighty-one" }], quiet)).keptCoachVersion, 1);
     assert.equal((await db.question.findUniqueOrThrow({ where: { id: live.id } })).answer, "81");
   });
+  await test("AI tutor: off without a key, answers only after an attempt, sends question context, daily cap", async () => {
+    const { askTutor, tutorStatus } = await import("../lib/tutor/service");
+    const { prepareQuestion } = await import("../lib/questions/editing");
+    const learner = await db.user.create({ data: { name: "Tutor Student", email: "tutor@example.test", role: "STUDENT", roleId: "STUDENT", status: "ACTIVE" } });
+    const { fields } = prepareQuestion({ ...input, roundType: "SPEED_RACE", questionText: "Tutor check: 75 g sucrose in 3 dm³; concentration?", answer: "0.073 mol/dm^3", riddleClues: [] });
+    const question = await db.question.create({ data: { ...fields, reviewStatus: "APPROVED", isPrivateOnly: false } });
+    const ask = { questionId: question.id, messages: [{ role: "user" as const, content: "Why was 0.219 wrong?" }] };
+    delete process.env.ANTHROPIC_API_KEY;
+    await assert.rejects(() => askTutor(db, learner.id, ask), /isn't switched on/);
+    process.env.ANTHROPIC_API_KEY = "test-key"; process.env.TUTOR_DAILY_LIMIT = "2";
+    let sent: { system: string; model: string } | null = null;
+    const fake = (async (_url: string, init: { body: string }) => {
+      sent = JSON.parse(init.body);
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "0.219 is the moles; divide by 3 dm³." }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await assert.rejects(() => askTutor(db, learner.id, ask, fake), /Answer the question first/);
+    await db.attempt.create({ data: { userId: learner.id, questionId: question.id, userAnswer: "0.219", isCorrect: false, timeTakenSeconds: 9, pointsAwarded: 0, mode: "SPEED_RACE" } });
+    const reply = await askTutor(db, learner.id, ask, fake);
+    assert.match(reply.reply, /moles/);
+    assert.ok(sent!.system.includes("CHECKED ANSWER: 0.073") && sent!.system.includes('"0.219" (wrong)'));
+    await askTutor(db, learner.id, { messages: [{ role: "user", content: "What is osmosis?" }] }, fake);
+    assert.equal((await tutorStatus(db, learner.id)).remaining, 0);
+    await assert.rejects(() => askTutor(db, learner.id, ask, fake), /today's 2 tutor messages/);
+    delete process.env.ANTHROPIC_API_KEY; delete process.env.TUTOR_DAILY_LIMIT;
+  });
   console.log(passed + " foundation scenarios passed against a disposable database.");
   const { prisma } = await import("../lib/prisma");
   await prisma.$disconnect();

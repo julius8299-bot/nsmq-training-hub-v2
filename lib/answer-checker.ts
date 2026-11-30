@@ -77,7 +77,7 @@ const NUMBER = String.raw`-?(?:\d+(?:\.\d+)?|\.\d+)`;
  * Returns null for anything with more than one stand-alone number ("53 strips; 438 strips"),
  * so multi-part answers must be written out in full.
  */
-function parseQuantity(raw: string): ParsedNumber | null {
+export function parseQuantity(raw: string): ParsedNumber | null {
   const text = stripAssignment(normalizeText(raw));
   const fraction = text.match(new RegExp(`^(${NUMBER})/(${NUMBER})(?:\\s*(.*))?$`));
   if (fraction && Number(fraction[2]) !== 0 && !/[a-z]/.test(fraction[1] + fraction[2])) {
