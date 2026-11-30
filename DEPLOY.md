@@ -122,3 +122,23 @@ The past-question bank is stored encrypted in `prisma/bank/bank.enc`, because th
 - Questions still waiting for a shortcut, or flagged as unclear in the source paper, stay private in the review queue.
 - A deploy never overwrites a question a coach has approved, rejected, edited or archived. It only adds or updates.
 - Students can press **Report a problem** under any answer. In Coach Tools → Question bank, search for `reported` to see the reports.
+
+## Students joining by themselves
+
+In **Coach Tools → Members → Join code for a group**, create a code (e.g. `NSMQ-7K4P2Q`) and send it by WhatsApp. Students open `/join`, enter the code with their own email and password, and are signed straight in as students. Each code has a use limit and an expiry, and you can cancel it at any time. To invite named students instead, paste their emails under **Invite many students at once**.
+
+## AI tutor (optional, small cost)
+
+Without any setup, every wrong answer gets free instant feedback that explains why it's wrong: a power of ten, a unit, a sign, stopping a step early, a spelling slip, or missing key words.
+
+To turn on the AI tutor ("Explain my mistake", follow-up chat, and "Ask the tutor" on Learn pages):
+
+1. Create an API key at console.anthropic.com (Settings → API keys) and add a small credit, e.g. US$5.
+2. In Vercel → Settings → Environment Variables, add `ANTHROPIC_API_KEY` with that key. Optionally add `TUTOR_DAILY_LIMIT` (messages per student per day; default 40).
+3. Redeploy.
+
+The tutor uses Claude Haiku, which costs a fraction of a US cent per reply. It only discusses a question after the student has answered it, and coaches can read each student's tutor questions in Coach Tools → Students.
+
+## Coach-led contests
+
+**Quizmaster** in the menu (coaches, quizmasters, admins) loads a set of questions with answers and shortcuts. **Open projector screen** opens a second window. Drag it to the TV or projector: teams see the scores, timer, question and clues, but not the answer until you press **Reveal answer**.
