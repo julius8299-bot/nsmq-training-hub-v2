@@ -36,7 +36,9 @@ const SUPERSCRIPT: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", 
 /** Light maths tidy-up for older plain-text questions: x^2 → x², x^-1 → x⁻¹, sqrt(3) → √(3). Leaves everything else untouched. */
 export function prettyMaths(text: string) {
   return text
-    .replace(/\^\(?([-+]?\d{1,3}|n)\)?(?![\d.])/g, (_, power: string) => [...power].map((char) => SUPERSCRIPT[char] ?? char).join(""))
+    // x^2, x^-1, 2^(10): the closing bracket is consumed only when an opening one was, so "(3x^2)" keeps its ")".
+    .replace(/\^(?:\(([-+]?\d{1,3}|n)\)|([-+]?\d{1,3}|n))(?![\d.])/g, (_, bracketed: string | undefined, bare: string | undefined) =>
+      [...(bracketed ?? bare ?? "")].map((char) => SUPERSCRIPT[char] ?? char).join(""))
     .replace(/\bsqrt\s*(?=\()/gi, "√")
-    .replace(/(\d)\s*\*\s*(\d)/g, "$1 × $2");
+    .replace(/(\d)\s*\*\s*(?=\d)/g, "$1 × ");
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/client/api";
-import { MathText } from "@/components/math-text";
+import { prettyMaths } from "@/lib/text/shortcut";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Status = { enabled: boolean; remaining: number; limit: number };
@@ -63,7 +63,7 @@ export function TutorChat({ questionId, subject, topic, starter, title = "Ask th
         {!messages.length && <p className="text-sm text-ink/50">Ask anything about this {questionId ? "question" : "topic"}: why a step works, another method, a similar example.</p>}
         {messages.map((message, index) => (
           <div key={index} className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto bg-ink text-white" : "bg-ink/[0.05]"}`}>
-            <MathText>{message.content}</MathText>
+            <TutorText text={message.content} />
           </div>
         ))}
         {busy && <div className="w-fit rounded-2xl bg-ink/[0.05] px-3 py-2 text-sm text-ink/50">Thinking…</div>}
@@ -76,5 +76,27 @@ export function TutorChat({ questionId, subject, topic, starter, title = "Ask th
       </form>
       <p className="mt-2 text-[11px] text-ink/40">AI tutors can make mistakes. The checked answer above is the official one.</p>
     </section>
+  );
+}
+
+/** Tutor replies use light Markdown: **bold**, *italic*, `code`, # headings and bullets. Rendered as text, never as HTML. */
+function TutorText({ text }: { text: string }) {
+  const inline = (line: string, key: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`|(?<![*\w])\*[^*\s][^*]*\*(?![*\w]))/g).map((part, index) => {
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={key + index}>{prettyMaths(part.slice(2, -2))}</strong>;
+    if (/^`[^`]+`$/.test(part)) return <code key={key + index} className="rounded bg-ink/10 px-1">{part.slice(1, -1)}</code>;
+    if (/^\*[^*]+\*$/.test(part)) return <em key={key + index}>{prettyMaths(part.slice(1, -1))}</em>;
+    return <span key={key + index}>{prettyMaths(part)}</span>;
+  });
+  return (
+    <>
+      {text.split("\n").map((raw, index) => {
+        const heading = raw.match(/^\s*#{1,6}\s+(.*)$/);
+        const bullet = raw.match(/^\s*[-*•]\s+(.*)$/);
+        if (!raw.trim()) return <span key={index} className="block h-2" />;
+        if (heading) return <strong key={index} className="block">{inline(heading[1], `h${index}-`)}</strong>;
+        if (bullet) return <span key={index} className="block pl-4 -indent-3">• {inline(bullet[1], `b${index}-`)}</span>;
+        return <span key={index} className="block">{inline(raw, `l${index}-`)}</span>;
+      })}
+    </>
   );
 }
