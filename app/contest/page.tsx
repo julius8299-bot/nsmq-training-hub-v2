@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCcw, Save, Users } from "lucide-react";
 import { LoadState } from "@/components/load-state";
 import { PageHeading } from "@/components/page-heading";
@@ -10,11 +10,15 @@ import { api, ApiError } from "@/lib/client/api";
 import {
   CONTEST_DIFFICULTY_LABELS,
   CONTEST_MIX,
-  CONTEST_TARGETS,
+  CONTEST_STAGE_LABELS,
+  contestRounds,
+  orderRound,
+  roundCounts,
   shuffleQuestions,
   type ContestDifficulty,
+  type ContestStage,
 } from "@/lib/contest-mix";
-import { ROUND_LABELS, ROUND_TYPES } from "@/lib/constants";
+import { ROUND_LABELS } from "@/lib/constants";
 import type { PublicQuestion } from "@/lib/types";
 
 const STORAGE_KEY = "nsmq-team-contest-v1";
@@ -29,6 +33,14 @@ function loadBoard(): Board {
   return EMPTY_BOARD;
 }
 
+const ROUND_RULES: Record<string, string> = {
+  ROUND_ONE: "Fundamentals. Each school gets its own questions in turn, subject by subject; 3 points each.",
+  SPEED_RACE: "Speed Race. 3 questions per subject, open to all schools; +3 right, −1 wrong.",
+  PROBLEM_OF_THE_DAY: "Problem of the Day. One multi-step problem, 10 points, 4 minutes.",
+  TRUE_FALSE: "True or False. 2 statements per subject for each school; +2 right, −1 wrong.",
+  RIDDLE: "Riddles. One per subject, open to all; the earlier the clue, the more points.",
+};
+
 export default function ContestPage() {
   const [contestMode, setContestMode] = useState<"SOLO" | "TEAM">("SOLO");
   const [contestDifficulty, setContestDifficulty] = useState<ContestDifficulty>("STANDARD");
@@ -42,7 +54,11 @@ export default function ContestPage() {
   const [canHost, setCanHost] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [soloScore, setSoloScore] = useState(0);
-  const round = ROUND_TYPES[roundIndex];
+  const [stage, setStage] = useState<ContestStage>("PRELIM");
+  const rounds = useMemo(() => contestRounds(stage), [stage]);
+  const plan = rounds[Math.min(roundIndex, rounds.length - 1)];
+  const round = plan.roundType;
+  const schools = contestMode === "TEAM" ? 3 : 1;
 
   useEffect(() => { setBoard(loadBoard()); }, []);
   useEffect(() => { try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(board)); } catch { /* Not essential. */ } }, [board]);
@@ -54,19 +70,31 @@ export default function ContestPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true); setError(null);
-    const mix = CONTEST_MIX[contestDifficulty][round];
-    Promise.all(Object.entries(mix).map(([difficulty, limit]) =>
-      api<{ questions: PublicQuestion[] }>("/api/training/questions?" + new URLSearchParams({ roundType: round, difficulty, limit: String(limit) }))
-        .then((data) => data.questions)))
+    // NSMQ format: a set number of questions per subject; the difficulty choice decides which levels are drawn,
+    // topping up from any level when a subject runs short.
+    const levels = Object.keys(CONTEST_MIX[contestDifficulty][round] ?? {}).join(",");
+    const fetchSet = (subject: string | null, count: number, difficulties?: string) =>
+      api<{ questions: PublicQuestion[] }>("/api/training/questions?" + new URLSearchParams({
+        roundType: round, limit: String(Math.min(50, count)), ...(subject ? { subject } : {}), ...(difficulties ? { difficulties } : {}),
+      })).then((data) => data.questions);
+    Promise.all(roundCounts(plan, schools).map(async ({ subject, count }) => {
+      const first = await fetchSet(subject, count, levels);
+      if (first.length >= count) return shuffleQuestions(first).slice(0, count);
+      const extra = (await fetchSet(subject, count)).filter((question) => !first.some((item) => item.id === question.id));
+      return [...first, ...extra].slice(0, count);
+    }))
       .then((groups) => {
         if (cancelled) return;
-        const distinct = [...new Map(groups.flat().map((question) => [question.id, question])).values()];
-        setQuestions(shuffleQuestions(distinct).slice(0, CONTEST_TARGETS[round]));
+        setQuestions(orderRound(groups.flat(), plan));
       })
       .catch((caught) => { if (!cancelled) setError(caught as ApiError); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [contestDifficulty, round, version]);
+  }, [contestDifficulty, round, version, plan, schools]);
+  // Directed rounds (Round 1, True/False) rotate the schools question by question; open rounds are first to answer.
+  const onQuestionChange = useCallback((index: number) => {
+    if (contestMode === "TEAM" && plan.directed) setActiveTeam(index % 3);
+  }, [contestMode, plan.directed]);
 
   const scores = useMemo(() => Object.fromEntries(board.teams.map((team, index) => [team, board.scores[index]])), [board]);
   const addPoints = (team: number, points: number) => setBoard((current) => {
@@ -114,6 +142,11 @@ export default function ContestPage() {
               </div>
             </>
           )}
+          <label className="mt-4 block text-sm font-bold">Contest stage
+            <select className="field mt-1" value={stage} onChange={(event) => { setStage(event.target.value as ContestStage); setRoundIndex(0); }}>
+              {Object.entries(CONTEST_STAGE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
           <label className="mt-4 block text-sm font-bold">Contest difficulty
             <select className="field mt-1" value={contestDifficulty} onChange={(event) => setContestDifficulty(event.target.value as ContestDifficulty)}>
               {Object.entries(CONTEST_DIFFICULTY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -138,13 +171,19 @@ export default function ContestPage() {
       </div>
       <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-ink p-4 text-white">
         <button type="button" aria-label="Previous round" disabled={roundIndex === 0} onClick={() => setRoundIndex((value) => value - 1)} className="grid size-10 place-items-center rounded-full bg-white/10 disabled:opacity-30"><ChevronLeft /></button>
-        <div className="text-center"><p className="text-xs font-bold uppercase text-gold">Round {roundIndex + 1} of 5</p><h2 className="font-display text-xl font-semibold">{ROUND_LABELS[round]}</h2></div>
-        <button type="button" aria-label="Next round" disabled={roundIndex === 4} onClick={() => setRoundIndex((value) => value + 1)} className="grid size-10 place-items-center rounded-full bg-white/10 disabled:opacity-30"><ChevronRight /></button>
+        <div className="text-center"><p className="text-xs font-bold uppercase text-gold">Round {roundIndex + 1} of {rounds.length}</p><h2 className="font-display text-xl font-semibold">{ROUND_LABELS[round]}</h2></div>
+        <button type="button" aria-label="Next round" disabled={roundIndex >= rounds.length - 1} onClick={() => setRoundIndex((value) => value + 1)} className="grid size-10 place-items-center rounded-full bg-white/10 disabled:opacity-30"><ChevronRight /></button>
       </div>
       <div className="max-w-4xl">
         <LoadState loading={loading} error={error} onRetry={() => setVersion((value) => value + 1)} />
+        {!loading && !error && contestMode === "TEAM" && questions.length > 0 && (
+          <p className="mb-3 rounded-xl bg-gold/20 px-4 py-2 text-sm font-bold">
+            {plan.directed ? `This question is for ${board.teams[activeTeam]}.` : "Open to all teams: set the answering team to whoever answers first."}
+          </p>
+        )}
         {!loading && !error && (
           <QuestionRunner
+            onQuestionChange={onQuestionChange}
             runId={version * 10 + roundIndex}
             questions={questions}
             mode={contestMode === "TEAM" ? "TEAM_CONTEST" : "FULL_CONTEST"}
@@ -153,7 +192,7 @@ export default function ContestPage() {
             onNewSet={() => setVersion((value) => value + 1)}
             startScreen={{
               title: `Round ${roundIndex + 1}: ${ROUND_LABELS[round]}`,
-              detail: `${questions.length} question${questions.length === 1 ? "" : "s"}${contestMode === "TEAM" ? ` · ${board.teams[activeTeam]} answers first` : ""}. Choose the mode and difficulty above, then start when ${contestMode === "TEAM" ? "the teams are" : "you are"} ready.`,
+              detail: `${questions.length} question${questions.length === 1 ? "" : "s"}: ${ROUND_RULES[round]}${contestMode === "TEAM" && plan.directed ? ` ${board.teams[0]} answers first.` : ""} Each question waits for you to press Start timer.`,
             }}
           />
         )}

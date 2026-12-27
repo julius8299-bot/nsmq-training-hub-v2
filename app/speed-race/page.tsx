@@ -14,7 +14,7 @@ export default function SpeedRacePage() {
   const set = useTrainingSet({ roundType: "SPEED_RACE", limit: "20", difficulty, subject });
   return (
     <div className="page-shell">
-      <div className="flex flex-wrap items-end justify-between gap-4"><PageHeading eyebrow="Round 2" title="Speed Race" description="The clock starts as soon as the question appears. When it hits zero the answer is locked. Fast is useful; fast and correct wins contests." /><div className="mb-8 rounded-2xl bg-ink px-6 py-4 text-white"><p className="text-xs font-bold uppercase text-white/50">Race score</p><p className="font-display text-4xl font-semibold text-gold">{score}</p></div></div>
+      <div className="flex flex-wrap items-end justify-between gap-4"><PageHeading eyebrow="Round 2" title="Speed Race" description="Read the question, press Start timer, and beat the clock. When it hits zero the answer is locked. Fast is useful; fast and correct wins contests." /><div className="mb-8 rounded-2xl bg-ink px-6 py-4 text-white"><p className="text-xs font-bold uppercase text-white/50">Race score</p><p className="font-display text-4xl font-semibold text-gold">{score}</p></div></div>
       <div className="mb-5 grid gap-3 rounded-2xl bg-white p-4 shadow-soft sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="text-sm font-bold">Subject<SubjectFilter value={subject} onChange={(value) => { setSubject(value); setScore(0); }} includeAll /></label>
         <label className="text-sm font-bold">Difficulty<DifficultyFilter value={difficulty} onChange={(value) => { setDifficulty(value); setScore(0); }} includeAll allLabel="Mixed" /></label>

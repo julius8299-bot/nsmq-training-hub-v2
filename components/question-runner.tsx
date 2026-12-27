@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Ear, Eye, Lightbulb, RotateCcw, Trophy, Volume2 } from "lucide-react";
+import { ArrowRight, Ear, Eye, Lightbulb, Play, RotateCcw, Trophy, Volume2 } from "lucide-react";
 import { AnswerInput } from "@/components/answer-input";
 import { FeedbackPanel } from "@/components/feedback-panel";
 import { QuestionCard } from "@/components/question-card";
@@ -25,24 +25,29 @@ type Props = {
   runId?: number;
   /** Show a "Start" screen first, so the first clock only runs once the student or team is ready (contest rounds). */
   startScreen?: { title: string; detail?: string };
+  /** Told which question (0-based) is on screen, e.g. so a contest can rotate the answering school. */
+  onQuestionChange?: (index: number) => void;
 };
 
 type Tally = { answered: number; correct: number; points: number };
 
-const MODE_TITLES: Record<string, string> = {
-  SELF_PRACTICE: "Practice set", SPEED_RACE: "Speed Race", TRUE_FALSE: "True or False", RIDDLE: "Riddles",
-  PROBLEM_OF_THE_DAY: "Problem of the Day", ELEMENT_DRILL: "Element drills", MISTAKE_REVIEW: "Mistake review",
-  FULL_CONTEST: "Full Contest", TEAM_CONTEST: "Team contest",
-};
+const AUTO_START_KEY = "nsmq-auto-start-clock";
 
 /** A new set of questions (different IDs) starts a fresh run with a clean score. */
 export function QuestionRunner(props: Props) {
   return <Runner key={(props.runId ?? 0) + ":" + props.questions.map((question) => question.id).join(",")} {...props} />;
 }
 
-function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage, startScreen: customStart }: Props) {
-  // Every timed set opens on a Start screen, so no clock runs while the student is still reading the page.
-  const startScreen = customStart ?? (timed && timeLimitSeconds !== null ? { title: MODE_TITLES[mode] ?? "Ready?" } : undefined);
+function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage, startScreen: customStart, onQuestionChange }: Props) {
+  const startScreen = customStart;
+  // Timed questions wait on a "Start timer" button (the student or quizmaster starts each clock), unless the
+  // student switched on automatic start. The question text is shown first; the server's clock only begins when
+  // the draw is issued, so reading time is never counted.
+  const clocked = timed && timeLimitSeconds !== null;
+  const [autoStart, setAutoStartState] = useState(false);
+  useEffect(() => { try { setAutoStartState(localStorage.getItem(AUTO_START_KEY) === "1"); } catch { /* default off */ } }, []);
+  const setAutoStart = (value: boolean) => { setAutoStartState(value); try { localStorage.setItem(AUTO_START_KEY, value ? "1" : "0"); } catch { /* not essential */ } };
+  const [awaitingStart, setAwaitingStart] = useState(false);
   const [index, setIndex] = useState(0);
   const [draw, setDraw] = useState<Draw | null>(null);
   const [clues, setClues] = useState<RiddleClue[]>([]);
@@ -77,15 +82,21 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
     if (!begun || !key || startedFor.current === key) return;
     startedFor.current = key;
     spokenClues.current = 0;
-    // Quizmaster mode: the question is read first and the clock starts when reading ends, as in the NSMQ.
-    // Riddles start straight away; each clue is read as it appears.
+    setDraw(null); setClues([]); setResult(null); setAnswer(""); setError(null);
+    const manual = clocked && question.roundType !== "RIDDLE" && !autoStart;
+    const begin = () => { if (manual) setAwaitingStart(true); else void start(); };
+    // With the quizmaster voice on, the question is read first; the clock never runs during reading.
     if (voice.readAloud && question.roundType !== "RIDDLE") {
       setReading(true);
-      void voice.speak([question.preamble, question.questionText].filter(Boolean).join(". ")).then(() => { setReading(false); void start(); });
+      void voice.speak([question.preamble, question.questionText].filter(Boolean).join(". ")).then(() => { setReading(false); begin(); });
     } else {
-      void start();
+      begin();
     }
-  }, [question, index, start, voice, begun]);
+  }, [question, index, start, voice, begun, clocked, autoStart]);
+
+  useEffect(() => { onQuestionChange?.(index); }, [index, onQuestionChange]);
+
+  const startClock = () => { setAwaitingStart(false); void start(); };
 
   useEffect(() => {
     if (!voice.readAloud || result || clues.length <= spokenClues.current) return;
@@ -141,7 +152,7 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
     return (
       <div className="panel p-8 text-center">
         <h2 className="font-display text-3xl font-semibold">{startScreen.title}</h2>
-        <p className="mx-auto mt-2 max-w-xl text-ink/60">{startScreen.detail ?? `${questions.length} question${questions.length === 1 ? "" : "s"}.`} The clock starts when you press Start.</p>
+        <p className="mx-auto mt-2 max-w-xl text-ink/60">{startScreen.detail ?? `${questions.length} question${questions.length === 1 ? "" : "s"}.`}</p>
         <button type="button" className="button-primary mt-6" onClick={() => setBegun(true)}>Start</button>
       </div>
     );
@@ -202,8 +213,14 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
           {voice.readAloud && !result && question.roundType !== "RIDDLE" && !reading && draw && (
             <button type="button" className="font-bold text-chemistry underline" onClick={() => void voice.speak([question.preamble, question.questionText].filter(Boolean).join(". "))}>Repeat question</button>
           )}
-          {reading && <span className="font-bold text-ink/50">Quizmaster is reading… the clock starts when reading ends.</span>}
+          {reading && <span className="font-bold text-ink/50">Quizmaster is reading… the clock hasn&apos;t started.</span>}
         </div>
+      )}
+      {clocked && (
+        <label className="mb-3 flex w-fit items-center gap-2 text-sm text-ink/60">
+          <input type="checkbox" checked={autoStart} onChange={(event) => setAutoStart(event.target.checked)} />
+          Start each clock automatically
+        </label>
       )}
       <QuestionCard question={question} index={index} total={questions.length} hideText={voice.listenOnly && !result}>
         {error && (
@@ -214,7 +231,13 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
               : !draw ? <button type="button" className="mt-2 font-bold underline" onClick={() => void start()}>Try again</button> : null}
           </div>
         )}
-        {!draw && !error && !reading && <p className="text-sm text-ink/50">Getting your question ready…</p>}
+        {awaitingStart && !draw && !error && (
+          <div className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl bg-ink/[0.04] p-4">
+            <button type="button" className="button-primary" onClick={startClock} autoFocus><Play size={17} /> Start timer</button>
+            <p className="text-sm text-ink/60">Read the question{question.preamble ? " and preamble" : ""}, then start the {(timeLimitSeconds ?? question.timeLimitSeconds) ? `${timeLimitSeconds ?? question.timeLimitSeconds}-second ` : ""}clock when ready.</p>
+          </div>
+        )}
+        {!draw && !error && !reading && !awaitingStart && <p className="text-sm text-ink/50">Getting your question ready…</p>}
         {draw && riddle && (
           <div className="mb-5 space-y-3">
             {clues.map((clue) => (

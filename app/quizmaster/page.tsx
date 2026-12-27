@@ -9,13 +9,13 @@ import { CHANNEL, STATE_KEY, type DisplayState } from "@/lib/client/contest-chan
 import { useSpeech } from "@/lib/client/use-speech";
 import { ROUND_LABELS, ROUND_TYPES, SUBJECT_LABELS, SUBJECTS } from "@/lib/constants";
 import type { PublicQuestion, QuestionFeedback } from "@/lib/types";
+import { CONTEST_STAGE_LABELS, contestRounds, orderRound, ROUND_SECONDS, roundCounts, type ContestStage } from "@/lib/contest-mix";
 
 type HostQuestion = PublicQuestion & { feedback: QuestionFeedback };
 // NSMQ-style scoring presets per round (the quizmaster can still adjust scores by hand).
 const AWARDS: Record<string, number[]> = {
   ROUND_ONE: [3, 2, 1], SPEED_RACE: [3, -1], PROBLEM_OF_THE_DAY: [10, 5], TRUE_FALSE: [2, -1], RIDDLE: [5, 4, 3],
 };
-const ROUND_SECONDS: Record<string, number> = { ROUND_ONE: 30, SPEED_RACE: 15, PROBLEM_OF_THE_DAY: 240, TRUE_FALSE: 10, RIDDLE: 60 };
 
 /**
  * Quizmaster screen for coach-led team contests. The host sees the answer, shortcut and controls;
@@ -27,6 +27,10 @@ export default function QuizmasterPage() {
   const [round, setRound] = useState<string>("ROUND_ONE");
   const [subject, setSubject] = useState("");
   const [count, setCount] = useState(10);
+  const [stage, setStage] = useState<ContestStage>("PRELIM");
+  const [standard, setStandard] = useState(true);
+  const plan = contestRounds(stage).find((item) => item.roundType === round);
+  const directed = Boolean(plan?.directed);
   const [questions, setQuestions] = useState<HostQuestion[]>([]);
   const [index, setIndex] = useState(0);
   const [cluesShown, setCluesShown] = useState(1);
@@ -50,13 +54,22 @@ export default function QuizmasterPage() {
   const load = useCallback(async () => {
     setError(""); setSaved("");
     try {
-      const query = new URLSearchParams({ roundType: round, limit: String(count), ...(subject ? { subject } : {}) });
-      const data = await api<{ questions: HostQuestion[] }>("/api/contests/host-set?" + query);
-      if (!data.questions.length) { setError("No questions match. Try another subject or round."); return; }
-      setQuestions(data.questions); setIndex(0); setCluesShown(1); setAnswerRevealed(false); setActiveTeam(null);
+      const fetchSet = (params: Record<string, string>) =>
+        api<{ questions: HostQuestion[] }>("/api/contests/host-set?" + new URLSearchParams({ roundType: round, ...params })).then((data) => data.questions);
+      let loaded: HostQuestion[];
+      if (standard && plan) {
+        // NSMQ format for this stage: the right number per subject, sub-questions grouped under one preamble.
+        const sets = await Promise.all(roundCounts(plan, 3).map(({ subject: name, count: needed }) =>
+          fetchSet({ limit: String(Math.min(40, needed)), ...(name ? { subject: name } : {}), ...(plan.directed ? { grouped: "1" } : {}) })));
+        loaded = orderRound(sets.flat(), plan);
+      } else {
+        loaded = await fetchSet({ limit: String(count), ...(subject ? { subject } : {}) });
+      }
+      if (!loaded.length) { setError(standard && !plan ? "This round isn't played at this stage." : "No questions match. Try another subject or round."); return; }
+      setQuestions(loaded); setIndex(0); setCluesShown(1); setAnswerRevealed(false); setActiveTeam(standard && plan?.directed ? 0 : null);
       setTimer({ endsAt: null, pausedLeft: null, seconds: ROUND_SECONDS[round] });
     } catch (caught) { setError((caught as ApiError).message); }
-  }, [round, subject, count]);
+  }, [round, subject, count, standard, plan]);
 
   const left = timer.endsAt ? Math.max(0, Math.ceil((timer.endsAt - now) / 1000)) : timer.pausedLeft ?? timer.seconds;
   const display: DisplayState = useMemo(() => ({
@@ -79,7 +92,8 @@ export default function QuizmasterPage() {
   const award = (team: number, points: number) => setTeams((current) => current.map((item, position) => position === team ? { ...item, score: item.score + points } : item));
   const next = () => {
     if (index + 1 >= questions.length) return;
-    setIndex(index + 1); setCluesShown(1); setAnswerRevealed(false); setActiveTeam(null); resetTimer();
+    // Directed rounds move to the next school automatically; open rounds wait for whoever answers first.
+    setIndex(index + 1); setCluesShown(1); setAnswerRevealed(false); setActiveTeam(directed && standard ? (index + 1) % 3 : null); resetTimer();
   };
   const read = () => question && void voice.speak(question.roundType === "RIDDLE"
     ? question.feedback.riddleClues.slice(0, cluesShown).map((clue) => `Clue ${clue.clueNumber}. ${clue.clueText}`).join(". ")
@@ -106,12 +120,27 @@ export default function QuizmasterPage() {
           <label className="text-sm font-bold">Round
             <select className="field" value={round} onChange={(event) => setRound(event.target.value)}>{ROUND_TYPES.map((value) => <option key={value} value={value}>{ROUND_LABELS[value]}</option>)}</select>
           </label>
-          <label className="text-sm font-bold">Subject
-            <select className="field" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">All subjects</option>{SUBJECTS.map((value) => <option key={value} value={value}>{SUBJECT_LABELS[value]}</option>)}</select>
+          <label className="text-sm font-bold">Contest stage
+            <select className="field" value={stage} onChange={(event) => setStage(event.target.value as ContestStage)}>
+              {Object.entries(CONTEST_STAGE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
           </label>
-          <label className="text-sm font-bold">Questions
-            <input type="number" min={1} max={40} className="field" value={count} onChange={(event) => setCount(Number(event.target.value))} />
+          <label className="flex items-center gap-2 self-end pb-3 text-sm font-bold">
+            <input type="checkbox" checked={standard} onChange={(event) => setStandard(event.target.checked)} /> NSMQ standard round
           </label>
+          {!standard && (
+            <>
+              <label className="text-sm font-bold">Subject
+                <select className="field" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">All subjects</option>{SUBJECTS.map((value) => <option key={value} value={value}>{SUBJECT_LABELS[value]}</option>)}</select>
+              </label>
+              <label className="text-sm font-bold">Questions
+                <input type="number" min={1} max={40} className="field" value={count} onChange={(event) => setCount(Number(event.target.value))} />
+              </label>
+            </>
+          )}
+          <p className="text-xs leading-5 text-ink/55 sm:col-span-3">{standard
+            ? (plan ? `${ROUND_LABELS[round]}: ${plan.roundType === "PROBLEM_OF_THE_DAY" ? "1 problem, 10 points, 4 minutes" : plan.directed ? `${plan.perSubject} per subject for each school (${plan.perSubject * 12} in all), rotating A → B → C, sub-questions grouped under one preamble` : `${plan.perSubject} per subject, open to all schools`}.` : "This round isn't played at this stage (regional qualifiers skip the Problem of the Day).")
+            : "Free set: pick any subject and number of questions."}</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <button type="button" className="button-primary" onClick={() => void load()}>{questions.length ? "New set" : "Load questions"}</button>
@@ -141,7 +170,10 @@ export default function QuizmasterPage() {
         <section className="mt-5 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
           <div className="panel p-6">
             <p className="eyebrow">{ROUND_LABELS[round]} · Question {index + 1} of {questions.length} · {question.subject.toLowerCase()} · {question.topic}</p>
-            {question.preamble && <p className="mt-3 text-sm text-ink/70"><MathText>{question.preamble}</MathText></p>}
+            {question.preamble && (index === 0 || questions[index - 1]?.preamble !== question.preamble)
+              ? <p className="mt-3 rounded-xl bg-gold/20 p-3 text-sm"><strong>New preamble: read it to all schools first.</strong><br /><MathText>{question.preamble}</MathText></p>
+              : question.preamble && <p className="mt-3 text-sm text-ink/60">Same preamble as before: <MathText>{question.preamble}</MathText></p>}
+            {directed && standard && activeTeam !== null && <p className="mt-2 text-sm font-bold text-chemistry">For {teams[activeTeam].name}</p>}
             {question.roundType === "RIDDLE" ? (
               <ol className="mt-3 grid gap-2">
                 {question.feedback.riddleClues.map((clue) => (
@@ -153,6 +185,10 @@ export default function QuizmasterPage() {
             ) : <h2 className="mt-3 font-display text-2xl font-semibold leading-snug"><MathText>{question.questionText}</MathText></h2>}
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1 text-xs font-bold text-ink/55">Seconds
+                <input type="number" min={5} max={600} className="field w-20 py-1.5" value={timer.seconds} disabled={Boolean(timer.endsAt)}
+                  onChange={(event) => setTimer((current) => ({ ...current, seconds: Math.max(5, Math.min(600, Number(event.target.value) || 30)), pausedLeft: null }))} />
+              </label>
               <span className={`rounded-full px-4 py-2 font-display text-2xl font-semibold ${left <= 5 && timer.endsAt ? "bg-red-100 text-red-800" : "bg-ink/5"}`}>{left}s</span>
               {timer.endsAt ? <button type="button" className="button-secondary" onClick={pauseTimer}><Pause size={16} />Pause</button>
                 : <button type="button" className="button-primary" onClick={startTimer}><Play size={16} />Start clock</button>}
