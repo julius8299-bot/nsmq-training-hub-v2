@@ -5,6 +5,15 @@ import { studentVisible } from "@/lib/questions/visibility";
 import { DIFFICULTIES, ROUND_TYPES, SUBJECTS } from "@/lib/constants";
 import { z } from "zod";
 
+const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** A preamble introduces short sub-questions. One that only repeats its question is not a preamble, so it isn't shown. */
+export function realPreamble(preamble: string | null, questionText: string) {
+  if (!preamble?.trim()) return null;
+  const intro = squash(preamble), question = squash(questionText);
+  if (!intro || question.includes(intro) || (question.length > 25 && intro.includes(question))) return null;
+  return preamble;
+}
+
 /** What a student sees before answering: no answer, solutions or riddle clue text. */
 export function publicQuestion(question: Question & { riddleClues?: RiddleClue[] }) {
   return {
@@ -16,7 +25,7 @@ export function publicQuestion(question: Question & { riddleClues?: RiddleClue[]
     difficulty: question.difficulty,
     timeLimitSeconds: question.timeLimitSeconds,
     questionText: question.questionText,
-    preamble: question.preamble,
+    preamble: realPreamble(question.preamble, question.questionText),
     isGhanaContext: question.isGhanaContext || question.ghanaContext,
     clueCount: question.riddleClues?.length ?? 0,
   };
