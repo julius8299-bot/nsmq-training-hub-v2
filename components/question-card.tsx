@@ -37,7 +37,12 @@ export function QuestionCard({
           <p className="mt-3 rounded-2xl bg-ink/5 p-5 font-display text-xl font-semibold text-ink/60">Listen to the quizmaster. The question appears after you answer.</p>
         ) : (
           <>
-            {question.preamble && <p className="mt-3 text-sm leading-6 text-ink/70"><MathText>{question.preamble}</MathText></p>}
+            {question.preamble && (
+              <div className="mt-3 rounded-2xl border-l-4 border-gold bg-gold/10 px-4 py-3">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/60">Preamble</p>
+                <p className="mt-1 leading-6 text-ink/80"><MathText>{question.preamble}</MathText></p>
+              </div>
+            )}
             <h2 className="mt-3 whitespace-pre-line font-display text-2xl font-semibold leading-snug sm:text-3xl">
               <MathText>{question.questionText}</MathText>
             </h2>

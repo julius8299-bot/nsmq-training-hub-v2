@@ -53,6 +53,7 @@ export default function ContestPage() {
   const [activeTeam, setActiveTeam] = useState(0);
   const [canHost, setCanHost] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [shortfall, setShortfall] = useState(0);
   const [soloScore, setSoloScore] = useState(0);
   const [stage, setStage] = useState<ContestStage>("PRELIM");
   const rounds = useMemo(() => contestRounds(stage), [stage]);
@@ -77,15 +78,18 @@ export default function ContestPage() {
       api<{ questions: PublicQuestion[] }>("/api/training/questions?" + new URLSearchParams({
         roundType: round, limit: String(Math.min(50, count)), ...(subject ? { subject } : {}), ...(difficulties ? { difficulties } : {}),
       })).then((data) => data.questions);
+    let filled = 0;
     Promise.all(roundCounts(plan, schools).map(async ({ subject, count }) => {
       const first = await fetchSet(subject, count, levels);
       if (first.length >= count) return shuffleQuestions(first).slice(0, count);
       const extra = (await fetchSet(subject, count)).filter((question) => !first.some((item) => item.id === question.id));
+      filled += Math.max(0, Math.min(count, first.length + extra.length) - first.length);
       return [...first, ...extra].slice(0, count);
     }))
       .then((groups) => {
         if (cancelled) return;
         setQuestions(orderRound(groups.flat(), plan));
+        setShortfall(filled);
       })
       .catch((caught) => { if (!cancelled) setError(caught as ApiError); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -176,6 +180,11 @@ export default function ContestPage() {
       </div>
       <div className="max-w-4xl">
         <LoadState loading={loading} error={error} onRetry={() => setVersion((value) => value + 1)} />
+        {!loading && !error && shortfall > 0 && contestDifficulty !== "BEGINNER" && (
+          <p className="mb-3 rounded-xl bg-ink/5 px-4 py-2 text-sm">
+            Not enough {contestDifficulty === "ADVANCED" ? "hard and final-level" : "questions at these levels"} for this round, so {shortfall} {shortfall === 1 ? "question was" : "questions were"} filled from other levels.
+          </p>
+        )}
         {!loading && !error && contestMode === "TEAM" && questions.length > 0 && (
           <p className="mb-3 rounded-xl bg-gold/20 px-4 py-2 text-sm font-bold">
             {plan.directed ? `This question is for ${board.teams[activeTeam]}.` : "Open to all teams: set the answering team to whoever answers first."}

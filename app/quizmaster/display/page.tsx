@@ -36,7 +36,7 @@ export default function ProjectorDisplay() {
         ))}
       </section>
       <section className="flex flex-1 flex-col justify-center rounded-3xl bg-white/[0.06] p-10">
-        {state.preamble && <p className="text-2xl text-white/70"><MathText>{state.preamble}</MathText></p>}
+        {state.preamble && <div className="border-l-4 border-gold pl-5"><p className="text-sm font-bold uppercase tracking-[0.25em] text-gold">Preamble</p><p className="mt-2 text-2xl text-white/80"><MathText>{state.preamble}</MathText></p></div>}
         {state.question && <p className="mt-4 font-display text-5xl font-semibold leading-tight"><MathText>{state.question}</MathText></p>}
         {state.clues.length > 0 && (
           <ol className="mt-6 grid gap-3 text-3xl">{state.clues.map((clue) => <li key={clue}><MathText>{clue}</MathText></li>)}</ol>

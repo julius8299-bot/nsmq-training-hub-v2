@@ -89,6 +89,10 @@ export default function QuizmasterPage() {
   const startTimer = () => setTimer((current) => ({ ...current, endsAt: Date.now() + (current.pausedLeft ?? current.seconds) * 1000, pausedLeft: null }));
   const pauseTimer = () => setTimer((current) => ({ ...current, endsAt: null, pausedLeft: current.endsAt ? Math.max(0, Math.ceil((current.endsAt - Date.now()) / 1000)) : current.pausedLeft }));
   const resetTimer = () => setTimer((current) => ({ ...current, endsAt: null, pausedLeft: null }));
+  // NSMQ timing: each question carries its own limit (10 s recall, 30 s calculation); the quizmaster can still change it.
+  useEffect(() => {
+    if (question) setTimer({ endsAt: null, pausedLeft: null, seconds: question.timeLimitSeconds || ROUND_SECONDS[round] || 30 });
+  }, [question?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const award = (team: number, points: number) => setTeams((current) => current.map((item, position) => position === team ? { ...item, score: item.score + points } : item));
   const next = () => {
     if (index + 1 >= questions.length) return;
@@ -171,8 +175,8 @@ export default function QuizmasterPage() {
           <div className="panel p-6">
             <p className="eyebrow">{ROUND_LABELS[round]} · Question {index + 1} of {questions.length} · {question.subject.toLowerCase()} · {question.topic}</p>
             {question.preamble && (index === 0 || questions[index - 1]?.preamble !== question.preamble)
-              ? <p className="mt-3 rounded-xl bg-gold/20 p-3 text-sm"><strong>New preamble: read it to all schools first.</strong><br /><MathText>{question.preamble}</MathText></p>
-              : question.preamble && <p className="mt-3 text-sm text-ink/60">Same preamble as before: <MathText>{question.preamble}</MathText></p>}
+              ? <p className="mt-3 rounded-xl bg-gold/20 p-3 text-sm"><strong>PREAMBLE (new): read it to all schools first.</strong><br /><MathText>{question.preamble}</MathText></p>
+              : question.preamble && <p className="mt-3 text-sm text-ink/60">Preamble (same as before): <MathText>{question.preamble}</MathText></p>}
             {directed && standard && activeTeam !== null && <p className="mt-2 text-sm font-bold text-chemistry">For {teams[activeTeam].name}</p>}
             {question.roundType === "RIDDLE" ? (
               <ol className="mt-3 grid gap-2">

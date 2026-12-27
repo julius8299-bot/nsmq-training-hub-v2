@@ -10,7 +10,7 @@ import { api } from "@/lib/client/api";
 import { useTrainingSet } from "@/lib/client/use-training-set";
 
 type Facets = { topics: string[]; subtopics: string[]; patternFamilies: string[] };
-const TIME_MODES = [["untimed", "Untimed"], ["10", "10 seconds"], ["30", "30 seconds"], ["60", "60 seconds"], ["120", "2 minutes"]] as const;
+const TIME_MODES = [["nsmq", "NSMQ timing (10 s recall, 30 s calculation)"], ["untimed", "Untimed"], ["10", "10 seconds"], ["30", "30 seconds"], ["60", "60 seconds"], ["120", "2 minutes"]] as const;
 
 export default function PracticePage() {
   const [subject, setSubject] = useState("MATHEMATICS");
@@ -21,7 +21,7 @@ export default function PracticePage() {
   const [patternFamily, setPatternFamily] = useState("");
   const [isGhanaContext, setIsGhanaContext] = useState(false);
   const [count, setCount] = useState("10");
-  const [timeMode, setTimeMode] = useState("30");
+  const [timeMode, setTimeMode] = useState("nsmq");
   const [facets, setFacets] = useState<Facets>({ topics: [], subtopics: [], patternFamilies: [] });
   const [session, setSession] = useState<Record<string, string | undefined> | null>(null);
   const set = useTrainingSet(session);
@@ -44,7 +44,7 @@ export default function PracticePage() {
     subject, roundType, limit: count, topic, subtopic, difficulty, patternFamily,
     isGhanaContext: isGhanaContext ? "true" : undefined,
   });
-  const timeLimitSeconds = timeMode === "untimed" ? null : Number(timeMode);
+  const timeLimitSeconds = timeMode === "untimed" ? null : timeMode === "nsmq" ? undefined : Number(timeMode);
 
   return (
     <div className="page-shell">
