@@ -151,6 +151,10 @@ export default function ContestPage() {
             timed={round !== "RIDDLE"}
             onScore={onScore}
             onNewSet={() => setVersion((value) => value + 1)}
+            startScreen={{
+              title: `Round ${roundIndex + 1}: ${ROUND_LABELS[round]}`,
+              detail: `${questions.length} question${questions.length === 1 ? "" : "s"}${contestMode === "TEAM" ? ` · ${board.teams[activeTeam]} answers first` : ""}. Choose the mode and difficulty above, then start when ${contestMode === "TEAM" ? "the teams are" : "you are"} ready.`,
+            }}
           />
         )}
       </div>

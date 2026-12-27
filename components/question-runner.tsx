@@ -23,6 +23,8 @@ type Props = {
   emptyMessage?: string;
   /** Changes when the page loads a new set, so a repeat of the same questions still starts fresh. */
   runId?: number;
+  /** Show a "Start" screen first, so the first clock only runs once the student or team is ready (contest rounds). */
+  startScreen?: { title: string; detail?: string };
 };
 
 type Tally = { answered: number; correct: number; points: number };
@@ -32,7 +34,7 @@ export function QuestionRunner(props: Props) {
   return <Runner key={(props.runId ?? 0) + ":" + props.questions.map((question) => question.id).join(",")} {...props} />;
 }
 
-function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage }: Props) {
+function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage, startScreen }: Props) {
   const [index, setIndex] = useState(0);
   const [draw, setDraw] = useState<Draw | null>(null);
   const [clues, setClues] = useState<RiddleClue[]>([]);
@@ -42,6 +44,7 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
   const [error, setError] = useState<ApiError | null>(null);
   const [tally, setTally] = useState<Tally>({ answered: 0, correct: 0, points: 0 });
   const [finished, setFinished] = useState(false);
+  const [begun, setBegun] = useState(!startScreen);
   const question = questions[index];
   const startedFor = useRef<string | null>(null);
   const submitting = useRef(false);
@@ -63,7 +66,7 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
   useEffect(() => {
     // One draw per question shown (React may run effects twice in development).
     const key = question ? question.id + ":" + index : null;
-    if (!key || startedFor.current === key) return;
+    if (!begun || !key || startedFor.current === key) return;
     startedFor.current = key;
     spokenClues.current = 0;
     // Quizmaster mode: the question is read first and the clock starts when reading ends, as in the NSMQ.
@@ -74,7 +77,7 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
     } else {
       void start();
     }
-  }, [question, index, start, voice]);
+  }, [question, index, start, voice, begun]);
 
   useEffect(() => {
     if (!voice.readAloud || result || clues.length <= spokenClues.current) return;
@@ -124,6 +127,16 @@ function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNe
 
   if (!questions.length) {
     return <div className="panel p-8 text-center text-ink/55">{emptyMessage ?? "No questions match this training set yet. Try other filters."}</div>;
+  }
+
+  if (!begun && startScreen) {
+    return (
+      <div className="panel p-8 text-center">
+        <h2 className="font-display text-3xl font-semibold">{startScreen.title}</h2>
+        <p className="mx-auto mt-2 max-w-xl text-ink/60">{startScreen.detail ?? `${questions.length} question${questions.length === 1 ? "" : "s"}.`} The clock starts when you press Start.</p>
+        <button type="button" className="button-primary mt-6" onClick={() => setBegun(true)}>Start</button>
+      </div>
+    );
   }
 
   if (finished) {
