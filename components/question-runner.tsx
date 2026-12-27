@@ -29,12 +29,20 @@ type Props = {
 
 type Tally = { answered: number; correct: number; points: number };
 
+const MODE_TITLES: Record<string, string> = {
+  SELF_PRACTICE: "Practice set", SPEED_RACE: "Speed Race", TRUE_FALSE: "True or False", RIDDLE: "Riddles",
+  PROBLEM_OF_THE_DAY: "Problem of the Day", ELEMENT_DRILL: "Element drills", MISTAKE_REVIEW: "Mistake review",
+  FULL_CONTEST: "Full Contest", TEAM_CONTEST: "Team contest",
+};
+
 /** A new set of questions (different IDs) starts a fresh run with a clean score. */
 export function QuestionRunner(props: Props) {
   return <Runner key={(props.runId ?? 0) + ":" + props.questions.map((question) => question.id).join(",")} {...props} />;
 }
 
-function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage, startScreen }: Props) {
+function Runner({ questions, mode, timeLimitSeconds, timed = true, onScore, onNewSet, emptyMessage, startScreen: customStart }: Props) {
+  // Every timed set opens on a Start screen, so no clock runs while the student is still reading the page.
+  const startScreen = customStart ?? (timed && timeLimitSeconds !== null ? { title: MODE_TITLES[mode] ?? "Ready?" } : undefined);
   const [index, setIndex] = useState(0);
   const [draw, setDraw] = useState<Draw | null>(null);
   const [clues, setClues] = useState<RiddleClue[]>([]);
